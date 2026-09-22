@@ -1931,9 +1931,11 @@ syst_tree_g4rw_proton->Branch("length",     &g4rw_proton_length,   "length/D");
 TTree* syst_tree_g4rw_proton_reco = new TTree("syst_g4rw_proton_reco", "G4RW reco proton syst");
 double g4rw_proton_reco_cosTheta = -9;
 double g4rw_proton_reco_length   = -9;
+int    g4rw_truePDG = 0;   // NEW: signed truth PDG of the matched truth particle
 syst_tree_g4rw_proton_reco->Branch("nu_id",      &g4rw_nu_id,                "nu_id/L");
 syst_tree_g4rw_proton_reco->Branch("cafFileIdx", &g4rw_fileIdx,              "cafFileIdx/I");
 syst_tree_g4rw_proton_reco->Branch("G4ID",       &g4rw_G4ID,                 "G4ID/I");
+syst_tree_g4rw_proton_reco->Branch("truePDG",    &g4rw_truePDG,              "truePDG/I");   // NEW
 syst_tree_g4rw_proton_reco->Branch("cosTheta",   &g4rw_proton_reco_cosTheta, "cosTheta/D");
 syst_tree_g4rw_proton_reco->Branch("length",     &g4rw_proton_reco_length,   "length/D");
 // G4RW end
@@ -3297,7 +3299,9 @@ if (sr->mc.nu[biggestMatchIndex].prim.size() < 500 &&
 
                             // G4RW reco proton fill
                             {
-                                int reco_proton_G4ID = -1;
+								int reco_proton_G4ID = -1;
+                                int reco_proton_truePDG = 0;   // NEW: signed PDG of the same winning truth candidate
+                                int reco_proton_partNumber = -1;   // NEW: which backtrack index won, needed to look up truth kinematics
                                 double reco_proton_maxOverlap = 0;
                                 auto reco_proton_truthSize = sr->common.ixn.dlp[nixn].part.dlp[npart].truth.size();
                                 for (int bt = 0; bt < (int)reco_proton_truthSize; bt++) {
@@ -3306,15 +3310,42 @@ if (sr->mc.nu[biggestMatchIndex].prim.size() < 500 &&
                                     double overlap = sr->common.ixn.dlp[nixn].part.dlp[npart].truthOverlap[bt];
                                     if (overlap > reco_proton_maxOverlap && parType < 3) {
                                         reco_proton_maxOverlap = overlap;
-                                        reco_proton_G4ID       = sr->mc.nu[biggestMatchIndex].prim[partNumber].G4ID;
+										reco_proton_G4ID       = sr->mc.nu[biggestMatchIndex].prim[partNumber].G4ID;
+                                        reco_proton_truePDG    = sr->mc.nu[biggestMatchIndex].prim[partNumber].pdg;   // NEW
+                                        reco_proton_partNumber = partNumber;
                                     }
                                 }
                                 g4rw_nu_id               = (long long)sr->mc.nu[biggestMatchIndex].id;
                                 g4rw_fileIdx             = caf_chain->GetTreeNumber();
                                 g4rw_G4ID                = reco_proton_G4ID;
-                                g4rw_proton_reco_cosTheta = r_cosZ;
+                                g4rw_truePDG             = reco_proton_truePDG;   // NEW: save it as its own branch
+								g4rw_proton_reco_cosTheta = r_cosZ;
                                 g4rw_proton_reco_length   = r_length;
                                 syst_tree_g4rw_proton_reco->Fill();
+
+                                // NEW: truth-proton fill for the SAME accepted candidate
+                                // (already passed length/containment/end_z/cosZ cuts above)
+                                if (reco_proton_truePDG == 2212 && reco_proton_partNumber >= 0) {
+                                    auto tp_start = sr->mc.nu[biggestMatchIndex].prim[reco_proton_partNumber].start_pos;
+                                    auto tp_end   = sr->mc.nu[biggestMatchIndex].prim[reco_proton_partNumber].end_pos;
+                                    auto tp_p     = sr->mc.nu[biggestMatchIndex].prim[reco_proton_partNumber].p;
+
+                                    double tp_dX = tp_p.px, tp_dY = tp_p.py, tp_dZ = tp_p.pz;
+                                    double tp_pMag = TMath::Sqrt(tp_dX*tp_dX + tp_dY*tp_dY + tp_dZ*tp_dZ);
+                                    double tp_dirZ = (tp_pMag > 0) ? tp_dZ / tp_pMag : -999.0;
+
+                                    double tp_lenX = tp_end.x - tp_start.x;
+                                    double tp_lenY = tp_end.y - tp_start.y;
+                                    double tp_lenZ = tp_end.z - tp_start.z;
+                                    double tp_lengthPos = TMath::Sqrt(tp_lenX*tp_lenX + tp_lenY*tp_lenY + tp_lenZ*tp_lenZ);
+
+                                    g4rw_nu_id           = (long long)sr->mc.nu[biggestMatchIndex].id;
+                                    g4rw_fileIdx         = caf_chain->GetTreeNumber();
+                                    g4rw_G4ID            = reco_proton_G4ID;
+                                    g4rw_proton_cosTheta = tp_dirZ;
+                                    g4rw_proton_length   = tp_lengthPos;
+                                    syst_tree_g4rw_proton->Fill();
+                                }
                             }
                             // g4rw end
 
@@ -3718,12 +3749,12 @@ syst_tree_g4rw_pion_reco->Fill();
 											nPrimProtons_true++;
 
                                             // G4RW truth proton fill
-                                            g4rw_nu_id           = (long long)sr->mc.nu[biggestMatchIndex].id;
-                                            g4rw_fileIdx         = caf_chain->GetTreeNumber();
-                                            g4rw_G4ID            = sr->mc.nu[interactionNumber].prim[partNumber].G4ID;
-                                            g4rw_proton_cosTheta = dirZ;
-                                            g4rw_proton_length   = lengthPos;
-                                            syst_tree_g4rw_proton->Fill();
+                                            // g4rw_nu_id           = (long long)sr->mc.nu[biggestMatchIndex].id;
+                                            // g4rw_fileIdx         = caf_chain->GetTreeNumber();
+                                            // g4rw_G4ID            = sr->mc.nu[interactionNumber].prim[partNumber].G4ID;
+                                            // g4rw_proton_cosTheta = dirZ;
+                                            // g4rw_proton_length   = lengthPos;
+                                            // syst_tree_g4rw_proton->Fill();
 											
 											
 											selProtonE->Fill(sr->mc.nu[interactionNumber].prim[partNumber].p.E - 0.938272);
