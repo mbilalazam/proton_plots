@@ -1,7 +1,7 @@
 # NDLAr-2x2 Proton Sample Distributions
 
 A focused study of proton track kinematics in the ND-LAr 2×2 detector using MiniRun6.5 MC and sandbox data CAFs collected with the NuMI beam at Fermilab. Angular and track-length distributions of reconstructed proton candidates are compared between simulation and data.
-All plots produced by the macros listed below are documented in the technote at docDB:12345.
+All plots produced by the macros listed below are documented in the technote at [DUNE-doc-37081](https://docs.dunescience.org/cgi-bin/private/ShowDocument?docid=37081).
 
 ---
 
